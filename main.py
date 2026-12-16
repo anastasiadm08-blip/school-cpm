@@ -27,7 +27,8 @@ from sqlalchemy.orm import declarative_base, sessionmaker, Session, relationship
 # =====================================================================
 # 1. КОНФИГУРАЦИЯ И БАЗА ДАННЫХ (SQLite локально / PostgreSQL в облаке)
 # =====================================================================
-RAW_DB_URL = os.getenv("DATABASE_URL", "sqlite:///./crm.db").strip()
+DEFAULT_DB_URL = "sqlite:////data/crm.db" if os.path.isdir("/data") else "sqlite:///./crm.db"
+RAW_DB_URL = os.getenv("DATABASE_URL", DEFAULT_DB_URL).strip()
 if RAW_DB_URL.startswith("postgres://"):
     DATABASE_URL = RAW_DB_URL.replace("postgres://", "postgresql://", 1)
 else:
@@ -453,6 +454,7 @@ def health_check():
         "ok": True,
         "telegram_configured": bool(TELEGRAM_BOT_TOKEN),
         "database_type": "sqlite" if DATABASE_URL.startswith("sqlite") else "postgresql",
+        "persistent_data_dir": os.path.isdir("/data"),
     }
 
 
@@ -1076,3 +1078,10 @@ async def send_test_telegram(admin: User = Depends(require_admin), db: Session =
         raise HTTPException(status_code=400, detail="TELEGRAM_BOT_TOKEN не задан в переменных окружения")
     await notify_admins(db, "✅ Тестовое уведомление из вашей CRM онлайн-школы работает!")
     return {"ok": True}
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    port = int(os.getenv("PORT", "8000"))
+    uvicorn.run(app, host="0.0.0.0", port=port)
