@@ -1,4 +1,5 @@
 import os
+import re
 import hmac
 import hashlib
 import secrets
@@ -137,7 +138,7 @@ class LessonLog(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     group_id = Column(Integer, ForeignKey("study_groups.id"), nullable=False)
-    teacher_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    teacher_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     conducted_at = Column(DateTime, default=now_utc_naive)
     topic = Column(String(256), nullable=False)
     homework = Column(Text, default="")
@@ -263,6 +264,14 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def normalize_double_slashes(request, call_next):
+    path = request.scope.get("path", "")
+    if "//" in path:
+        request.scope["path"] = re.sub(r"/+", "/", path)
+    return await call_next(request)
 
 
 @app.on_event("startup")
@@ -899,7 +908,7 @@ def list_lessons(user: User = Depends(get_current_user), db: Session = Depends(g
             {
                 "id": l.id,
                 "group_name": l.group.name if l.group else "",
-                "teacher_name": l.teacher.full_name if l.teacher else "",
+                "teacher_name": l.teacher.full_name if l.teacher else "Удаленный сотрудник",
                 "conducted_at": l.conducted_at.isoformat() if l.conducted_at else "",
                 "topic": l.topic,
                 "homework": l.homework,
@@ -1028,6 +1037,58 @@ def update_user(
     if payload.is_active is not None:
         u.is_active = payload.is_active
     db.commit()
+    return {"ok": True}
+
+
+@app.delete("/api/users/{user_id}")
+def delete_user(
+    user_id: int,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    u = db.query(User).filter(User.id == user_id).first()
+    if not u:
+        raise HTTPException(status_code=404, detail="Сотрудник не найден")
+    if u.id == admin.id:
+        raise HTTPException(status_code=400, detail="Нельзя удалить свой собственный аккаунт")
+    if u.role == "admin":
+        other_admins = (
+            db.query(User)
+            .filter(User.role == "admin", User.is_active == True, User.id != u.id)
+            .count()
+        )
+        if other_admins == 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Нельзя удалить единственного активного администратора",
+            )
+
+    db.query(Lead).filter(Lead.teacher_id == u.id).update(
+        {Lead.teacher_id: None}, synchronize_session=False
+    )
+    db.query(StudyGroup).filter(StudyGroup.teacher_id == u.id).update(
+        {StudyGroup.teacher_id: None}, synchronize_session=False
+    )
+
+    try:
+        db.delete(u)
+        db.commit()
+    except Exception:
+        db.rollback()
+        db.query(Lead).filter(Lead.teacher_id == user_id).update(
+            {Lead.teacher_id: None}, synchronize_session=False
+        )
+        db.query(StudyGroup).filter(StudyGroup.teacher_id == user_id).update(
+            {StudyGroup.teacher_id: None}, synchronize_session=False
+        )
+        db.query(LessonLog).filter(LessonLog.teacher_id == user_id).update(
+            {LessonLog.teacher_id: admin.id}, synchronize_session=False
+        )
+        u_retry = db.query(User).filter(User.id == user_id).first()
+        if u_retry:
+            db.delete(u_retry)
+        db.commit()
+
     return {"ok": True}
 
 

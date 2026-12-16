@@ -81,7 +81,7 @@
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 class="text-xl font-extrabold text-slate-950" id="leads-heading">Заявки и пробные уроки</h2>
-            <p class="text-xs text-slate-500">Заявки с лендинга падают сюда автоматически по адресу <code class="font-mono bg-slate-200/70 px-1.5 py-0.5 rounded">POST /api/lead</code></p>
+            <p id="webhook-hint-row" class="text-xs text-slate-500 flex flex-wrap items-center gap-1.5 mt-0.5">Адрес приема заявок для сайта (<code class="font-mono">App.tsx</code>): <code id="site-lead-url" class="font-mono bg-indigo-50 text-indigo-800 border border-indigo-200 px-2 py-0.5 rounded">/api/lead</code> <button onclick="copySiteLeadUrl()" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 underline cursor-pointer">Скопировать ссылку</button></p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <select id="lead-status-filter" onchange="renderLeads()" class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold">
@@ -276,6 +276,8 @@
     document.getElementById('btn-new-lead').classList.toggle('hidden', !isAdmin);
     document.getElementById('btn-new-group').classList.toggle('hidden', !isAdmin);
     document.getElementById('btn-new-student').classList.toggle('hidden', !isAdmin);
+    document.getElementById('webhook-hint-row').classList.toggle('hidden', !isAdmin);
+    document.getElementById('site-lead-url').textContent = window.location.origin + '/api/lead';
 
     renderTabs();
     await refreshAll();
@@ -588,8 +590,12 @@
               </td>
               <td class="p-3.5 font-mono font-semibold">${u.rate_per_lesson} ₽</td>
               <td class="p-3.5 font-mono text-xs text-slate-600">${esc(u.telegram_chat_id || 'не привязан')}</td>
-              <td class="p-3.5 text-right">
+              <td class="p-3.5 text-right whitespace-nowrap space-x-1.5">
                 <button onclick="openUserModal(${u.id})" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold cursor-pointer">Настроить</button>
+                ${u.id !== CURRENT_USER.id
+                  ? `<button onclick="openDeleteUserModal(${u.id})" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold cursor-pointer">Удалить</button>`
+                  : `<span class="text-[11px] font-mono text-slate-400 px-1.5">вы</span>`
+                }
               </td>
             </tr>
           `).join('')}
@@ -1003,6 +1009,10 @@
           <input id="us-tg" value="${esc(u.telegram_chat_id)}" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200 font-mono" placeholder="Например: 481920312" /></div>
         ${userId ? `<label class="inline-flex items-center gap-2 text-xs font-semibold"><input type="checkbox" id="us-active" ${u.is_active ? 'checked' : ''} /> Аккаунт активен</label>` : ''}
         <button onclick="submitUser(${userId || 'null'})" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold cursor-pointer">Сохранить сотрудника</button>
+        ${(userId && userId !== CURRENT_USER.id) ? `
+          <button onclick="openDeleteUserModal(${userId})" class="w-full py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold cursor-pointer">
+            Удалить сотрудника из CRM
+          </button>` : ''}
       </div>
     `);
   }
@@ -1027,6 +1037,42 @@
       }
       closeModal();
       showToast('Сотрудник сохранен');
+      refreshAll();
+    } catch (e) { showToast(e.message, true); }
+  }
+
+  function copySiteLeadUrl() {
+    const url = window.location.origin + '/api/lead';
+    navigator.clipboard.writeText(url);
+    showToast('Ссылка ' + url + ' скопирована!');
+  }
+
+  function openDeleteUserModal(userId) {
+    const u = STATE.users.find(x => x.id === userId);
+    if (!u) return;
+    openModal('Удаление сотрудника', `
+      <div class="space-y-4">
+        <div class="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-900 leading-relaxed">
+          Вы действительно хотите удалить аккаунт <b>${esc(u.full_name)}</b> (<span class="font-mono">${esc(u.username)}</span>)?
+          <div class="mt-1.5 text-rose-700">Сотрудник сразу потеряет доступ к CRM. Все его группы, ученики и заявки сохранятся в системе (поле преподавателя у них освободится).</div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button onclick="closeModal()" class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs cursor-pointer">
+            Отмена
+          </button>
+          <button onclick="confirmDeleteUser(${u.id})" class="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs cursor-pointer">
+            Да, удалить навсегда
+          </button>
+        </div>
+      </div>
+    `);
+  }
+
+  async function confirmDeleteUser(userId) {
+    try {
+      await api(`/api/users/${userId}`, { method: 'DELETE' });
+      closeModal();
+      showToast('Сотрудник удален из CRM');
       refreshAll();
     } catch (e) { showToast(e.message, true); }
   }
