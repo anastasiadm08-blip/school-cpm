@@ -1,0 +1,1068 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CRM Онлайн-школы</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+    .font-mono { font-family: 'JetBrains Mono', monospace; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+
+  <!-- УВЕДОМЛЕНИЕ (TOAST) -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden px-4 py-3 rounded-xl shadow-lg text-sm font-semibold text-white bg-slate-900"></div>
+
+  <!-- ЭКРАН АВТОРИЗАЦИИ -->
+  <div id="login-screen" class="min-h-screen flex items-center justify-center p-4 bg-slate-950">
+    <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl p-7 sm:p-8 border border-slate-200">
+      <div class="flex items-center gap-2.5 mb-6">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-mono font-bold text-sm">&gt;_</div>
+        <div>
+          <div class="font-extrabold text-lg text-slate-950">EdTech Mini-CRM</div>
+          <div class="text-xs text-slate-500">Кабинет администратора и преподавателей</div>
+        </div>
+      </div>
+
+      <form id="login-form" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Логин</label>
+          <input id="login-username" type="text" required placeholder="admin"
+            class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Пароль</label>
+          <input id="login-password" type="password" required placeholder="••••••••"
+            class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500 text-sm" />
+        </div>
+        <div id="login-error" class="hidden text-xs text-rose-600 font-medium bg-rose-50 border border-rose-200 rounded-xl p-3"></div>
+        <button type="submit"
+          class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm transition-colors cursor-pointer">
+          Войти в CRM
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ОСНОВНОЙ ИНТЕРФЕЙС CRM -->
+  <div id="app-screen" class="hidden min-h-screen flex flex-col">
+    <header class="bg-slate-950 text-white border-b border-slate-800 sticky top-0 z-30">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-mono font-bold text-xs">&gt;_</div>
+          <span class="font-extrabold tracking-tight text-base sm:text-lg">CRM Школы</span>
+          <span id="user-role-badge" class="font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 text-emerald-400 border border-slate-700"></span>
+        </div>
+        <div class="flex items-center gap-3">
+          <span id="user-name-label" class="hidden sm:inline text-xs text-slate-300 font-medium"></span>
+          <button onclick="refreshAll()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 cursor-pointer">
+            Обновить
+          </button>
+          <button onclick="logout()" class="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-medium cursor-pointer">
+            Выйти
+          </button>
+        </div>
+      </div>
+
+      <!-- НАВИГАЦИЯ ПО ВКЛАДКАМ -->
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 flex gap-1 overflow-x-auto pb-2 pt-1 text-xs sm:text-sm font-semibold" id="nav-tabs"></div>
+    </header>
+
+    <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex-1 space-y-6">
+      <!-- КАРТОЧКИ ДАШБОРДА -->
+      <section id="dashboard-cards" class="grid grid-cols-2 lg:grid-cols-6 gap-3"></section>
+
+      <!-- ВКЛАДКА 1: ЗАЯВКИ И ПРОБНЫЕ УРОКИ -->
+      <section id="tab-leads" class="space-y-4 hidden">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-xl font-extrabold text-slate-950" id="leads-heading">Заявки и пробные уроки</h2>
+            <p class="text-xs text-slate-500">Заявки с лендинга падают сюда автоматически по адресу <code class="font-mono bg-slate-200/70 px-1.5 py-0.5 rounded">POST /api/lead</code></p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="lead-status-filter" onchange="renderLeads()" class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold">
+              <option value="all">Все статусы</option>
+              <option value="new">🔔 Новые</option>
+              <option value="trial_scheduled">📅 Назначен пробный</option>
+              <option value="trial_done">✅ Пробный проведен</option>
+              <option value="paid">💳 Оплатили</option>
+              <option value="rejected">✖ Отказ</option>
+            </select>
+            <button id="btn-new-lead" onclick="openNewLeadModal()" class="hidden px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer">
+              + Добавить заявку вручную
+            </button>
+          </div>
+        </div>
+        <div id="leads-list" class="grid grid-cols-1 gap-3"></div>
+      </section>
+
+      <!-- ВКЛАДКА 2: ГРУППЫ И ПРОВЕДЕНИЕ УРОКОВ -->
+      <section id="tab-groups" class="space-y-6 hidden">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-xl font-extrabold text-slate-950">Мини-группы и проведение занятий</h2>
+            <p class="text-xs text-slate-500">Нажмите «Начать созвон» для перехода в урок и «Отметить занятие» для списания абонементов</p>
+          </div>
+          <button id="btn-new-group" onclick="openGroupModal()" class="hidden px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer">
+            + Создать группу / поток
+          </button>
+        </div>
+        <div id="groups-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+
+        <div class="pt-4">
+          <h3 class="text-base font-extrabold text-slate-950 mb-3">Журнал последних проведенных уроков</h3>
+          <div id="lessons-history" class="space-y-2.5"></div>
+        </div>
+      </section>
+
+      <!-- ВКЛАДКА 3: УЧЕНИКИ И АБОНЕМЕНТЫ -->
+      <section id="tab-students" class="space-y-4 hidden">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-xl font-extrabold text-slate-950">Ученики и баланс уроков</h2>
+            <p class="text-xs text-slate-500">Красным подсвечены ученики, у которых остался 1 урок или меньше</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <label class="inline-flex items-center gap-1.5 text-xs font-semibold bg-white border border-slate-200 px-3 py-2 rounded-xl cursor-pointer">
+              <input type="checkbox" id="filter-low-balance" onchange="renderStudents()" />
+              <span>Только ≤ 1 урока</span>
+            </label>
+            <button id="btn-new-student" onclick="openStudentModal()" class="hidden px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer">
+              + Добавить ученика
+            </button>
+          </div>
+        </div>
+        <div id="students-list" class="bg-white rounded-2xl border border-slate-200 overflow-x-auto"></div>
+      </section>
+
+      <!-- ВКЛАДКА 4: КОМАНДА И TELEGRAM-БОТ (ТОЛЬКО АДМИН) -->
+      <section id="tab-team" class="space-y-6 hidden">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-xl font-extrabold text-slate-950">Команда и привязка Telegram-бота</h2>
+            <p class="text-xs text-slate-500">Создайте аккаунты подруге (админ) и преподавателям, укажите ставки и Telegram Chat ID</p>
+          </div>
+          <button onclick="openUserModal()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer">
+            + Добавить сотрудника
+          </button>
+        </div>
+
+        <div id="users-list" class="bg-white rounded-2xl border border-slate-200 overflow-x-auto"></div>
+
+        <!-- ПОМОЩНИК TELEGRAM -->
+        <div class="bg-slate-950 text-white rounded-3xl p-6 border border-slate-800 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="font-mono text-xs text-emerald-400 font-semibold">TELEGRAM BOT HELPER</div>
+              <h3 class="text-lg font-bold mt-0.5">Как узнать Chat ID для уведомлений за 10 секунд</h3>
+              <p class="text-xs text-slate-400 mt-1">1. Напишите вашему боту <code class="font-mono text-white">/start</code> в Telegram (или добавьте бота в вашу общую группу с подругой). 2. Нажмите кнопку ниже и скопируйте появившийся ID в профиль сотрудника.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="loadTelegramUpdates()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer">
+                Найти Chat ID (/getUpdates)
+              </button>
+              <button onclick="sendTestTelegram()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold cursor-pointer">
+                Тест уведомления админам
+              </button>
+            </div>
+          </div>
+          <div id="tg-updates-box" class="hidden rounded-2xl bg-slate-900 border border-slate-800 p-4 text-xs space-y-2"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- УНИВЕРСАЛЬНОЕ МОДАЛЬНОЕ ОКНО -->
+  <div id="modal-backdrop" class="fixed inset-0 z-40 bg-slate-950/70 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 id="modal-title" class="text-lg font-extrabold text-slate-950"></h3>
+        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-700 text-xl font-bold cursor-pointer">&times;</button>
+      </div>
+      <div id="modal-body" class="space-y-4 text-sm"></div>
+    </div>
+  </div>
+
+<script>
+  let TOKEN = localStorage.getItem('crm_token') || '';
+  let CURRENT_USER = null;
+  let ACTIVE_TAB = 'leads';
+  let STATE = { dashboard: {}, leads: [], groups: [], students: [], lessons: [], users: [] };
+
+  const STATUS_LABELS = {
+    new: { text: 'Новая заявка', cls: 'bg-amber-100 text-amber-900 border-amber-300' },
+    trial_scheduled: { text: 'Назначен пробный', cls: 'bg-indigo-100 text-indigo-900 border-indigo-300' },
+    trial_done: { text: 'Пробный проведен', cls: 'bg-sky-100 text-sky-900 border-sky-300' },
+    paid: { text: 'Оплатил (Ученик)', cls: 'bg-emerald-100 text-emerald-900 border-emerald-300' },
+    rejected: { text: 'Отказ', cls: 'bg-slate-100 text-slate-600 border-slate-300' }
+  };
+
+  function showToast(msg, isError = false) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.className = `fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-lg text-sm font-semibold text-white ${isError ? 'bg-rose-600' : 'bg-slate-900'}`;
+    el.classList.remove('hidden');
+    setTimeout(() => el.classList.add('hidden'), 3200);
+  }
+
+  function esc(str) {
+    return String(str ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  }
+
+  async function api(path, options = {}) {
+    const headers = Object.assign({ 'Content-Type': 'application/json' }, options.headers || {});
+    if (TOKEN) headers['Authorization'] = `Bearer ${TOKEN}`;
+    const res = await fetch(path, Object.assign({}, options, { headers }));
+    if (res.status === 401) {
+      logout();
+      throw new Error('Требуется авторизация');
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || 'Ошибка запроса');
+    return data;
+  }
+
+  document.getElementById('login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errBox = document.getElementById('login-error');
+    errBox.classList.add('hidden');
+    try {
+      const username = document.getElementById('login-username').value.trim();
+      const password = document.getElementById('login-password').value;
+      const res = await api('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ username, password })
+      });
+      TOKEN = res.token;
+      localStorage.setItem('crm_token', TOKEN);
+      CURRENT_USER = res.user;
+      enterApp();
+    } catch (err) {
+      errBox.textContent = err.message;
+      errBox.classList.remove('hidden');
+    }
+  });
+
+  function logout() {
+    TOKEN = '';
+    CURRENT_USER = null;
+    localStorage.removeItem('crm_token');
+    document.getElementById('app-screen').classList.add('hidden');
+    document.getElementById('login-screen').classList.remove('hidden');
+  }
+
+  async function boot() {
+    if (!TOKEN) return;
+    try {
+      CURRENT_USER = await api('/api/auth/me');
+      enterApp();
+    } catch {
+      logout();
+    }
+  }
+
+  async function enterApp() {
+    document.getElementById('login-screen').classList.add('hidden');
+    document.getElementById('app-screen').classList.remove('hidden');
+    const isAdmin = CURRENT_USER.role === 'admin';
+    document.getElementById('user-role-badge').textContent = isAdmin ? 'АДМИНИСТРАТОР' : 'ПРЕПОДАВАТЕЛЬ';
+    document.getElementById('user-name-label').textContent = CURRENT_USER.full_name;
+    document.getElementById('leads-heading').textContent = isAdmin ? 'Воронка заявок и пробные уроки' : 'Мои назначенные пробные уроки';
+
+    document.getElementById('btn-new-lead').classList.toggle('hidden', !isAdmin);
+    document.getElementById('btn-new-group').classList.toggle('hidden', !isAdmin);
+    document.getElementById('btn-new-student').classList.toggle('hidden', !isAdmin);
+
+    renderTabs();
+    await refreshAll();
+  }
+
+  function renderTabs() {
+    const isAdmin = CURRENT_USER.role === 'admin';
+    const tabs = [
+      { id: 'leads', label: isAdmin ? 'Заявки и пробные' : 'Мои пробные уроки' },
+      { id: 'groups', label: isAdmin ? 'Группы и уроки' : 'Мои группы и уроки' },
+      { id: 'students', label: isAdmin ? 'Ученики и абонементы' : 'Мои ученики и отчеты' }
+    ];
+    if (isAdmin) tabs.push({ id: 'team', label: 'Команда и Telegram-бот' });
+
+    document.getElementById('nav-tabs').innerHTML = tabs.map(t => `
+      <button onclick="switchTab('${t.id}')"
+        class="px-3.5 py-2 rounded-xl whitespace-nowrap transition-colors cursor-pointer ${ACTIVE_TAB === t.id ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-800'}">
+        ${esc(t.label)}
+      </button>
+    `).join('');
+
+    ['leads', 'groups', 'students', 'team'].forEach(id => {
+      document.getElementById(`tab-${id}`).classList.toggle('hidden', ACTIVE_TAB !== id);
+    });
+  }
+
+  function switchTab(tabId) {
+    ACTIVE_TAB = tabId;
+    renderTabs();
+  }
+
+  async function refreshAll() {
+    try {
+      const isAdmin = CURRENT_USER.role === 'admin';
+      const promises = [
+        api('/api/dashboard'),
+        api('/api/leads'),
+        api('/api/groups'),
+        api('/api/students'),
+        api('/api/lessons')
+      ];
+      if (isAdmin) promises.push(api('/api/users'));
+      const [dash, leads, groups, students, lessons, users] = await Promise.all(promises);
+      STATE = { dashboard: dash, leads, groups, students, lessons, users: users || [] };
+      renderDashboard();
+      renderLeads();
+      renderGroups();
+      renderLessonsHistory();
+      renderStudents();
+      if (isAdmin) renderUsers();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }
+
+  function renderDashboard() {
+    const d = STATE.dashboard;
+    const box = document.getElementById('dashboard-cards');
+    if (d.role === 'admin') {
+      const cards = [
+        { label: 'Новые заявки', val: d.new_leads, sub: `Всего в базе: ${d.total_leads}`, accent: 'text-amber-600' },
+        { label: 'Ждут пробного', val: d.scheduled_trials, sub: 'Назначенные ВУ', accent: 'text-indigo-600' },
+        { label: 'Конверсия ВУ', val: `${d.conversion_percent}%`, sub: 'Из пробного в оплату', accent: 'text-emerald-600' },
+        { label: 'Активные ученики', val: d.total_students, sub: 'Обучаются сейчас', accent: 'text-slate-900' },
+        { label: 'Баланс ≤ 1 урока', val: d.low_balance_students, sub: 'Пора продлевать', accent: d.low_balance_students > 0 ? 'text-rose-600' : 'text-slate-500' },
+        { label: 'Уроков за месяц', val: d.month_lessons_count, sub: `Начислено преподам: ${d.teacher_payout_month} ₽`, accent: 'text-indigo-600' }
+      ];
+      box.innerHTML = cards.map(c => `
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-xs text-slate-500 font-medium">${esc(c.label)}</div>
+          <div class="font-mono text-2xl font-extrabold mt-1 ${c.accent}">${esc(c.val)}</div>
+          <div class="text-[11px] text-slate-400 mt-1">${esc(c.sub)}</div>
+        </div>
+      `).join('');
+    } else {
+      const cards = [
+        { label: 'Мои пробные', val: d.my_trials, sub: 'Активные диагностики' },
+        { label: 'Мои группы', val: d.my_groups, sub: 'Закрепленные потоки' },
+        { label: 'Уроков в этом месяце', val: d.month_lessons_count, sub: `Ставка: ${d.rate_per_lesson} ₽ / урок` },
+        { label: 'Начислено за месяц', val: `${d.earned_month} ₽`, sub: 'По проведенным урокам' }
+      ];
+      box.innerHTML = cards.map(c => `
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-xs text-slate-500 font-medium">${esc(c.label)}</div>
+          <div class="font-mono text-2xl font-extrabold mt-1 text-indigo-600">${esc(c.val)}</div>
+          <div class="text-[11px] text-slate-400 mt-1">${esc(c.sub)}</div>
+        </div>
+      `).join('');
+    }
+  }
+
+  function renderLeads() {
+    const filter = document.getElementById('lead-status-filter').value;
+    const isAdmin = CURRENT_USER.role === 'admin';
+    const items = STATE.leads.filter(l => filter === 'all' || l.status === filter);
+    const box = document.getElementById('leads-list');
+
+    if (!items.length) {
+      box.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">Заявок по выбранному фильтру пока нет.</div>`;
+      return;
+    }
+
+    box.innerHTML = items.map(l => {
+      const st = STATUS_LABELS[l.status] || { text: l.status, cls: 'bg-slate-100 text-slate-700' };
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-sm">
+          <div class="space-y-1.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-mono text-xs font-bold text-slate-400">#${l.id}</span>
+              <span class="text-xs font-bold px-2.5 py-0.5 rounded-full border ${st.cls}">${esc(st.text)}</span>
+              <span class="font-bold text-base text-slate-950">${esc(l.parent_name)}</span>
+              ${l.child_name ? `<span class="text-xs text-slate-600">• ученик: <b>${esc(l.child_name)}</b></span>` : ''}
+              <span class="font-mono text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-700">${esc(l.child_age || 'возраст не указан')}</span>
+            </div>
+
+            <div class="text-xs text-slate-600 flex flex-wrap gap-x-4 gap-y-1">
+              ${isAdmin ? `<span>📞 Контакт: <b class="text-slate-900">${esc(l.contact)}</b> (${esc(l.preferred_channel)})</span>` : ''}
+              <span>🎯 Направление: <b>${esc(l.direction)}</b></span>
+              ${l.selected_plan ? `<span>💳 Тариф с сайта: ${esc(l.selected_plan)}</span>` : ''}
+            </div>
+
+            <div class="text-xs text-slate-600 flex flex-wrap gap-x-4 gap-y-1">
+              <span>👨‍🏫 Преподаватель ВУ: <b>${esc(l.teacher_name || 'Не назначен')}</b></span>
+              ${l.trial_datetime ? `<span>🕒 Время ВУ: <b class="text-indigo-700">${esc(l.trial_datetime)}</b></span>` : ''}
+            </div>
+
+            ${l.diagnostic_notes ? `<div class="mt-2 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950"><b>Итог диагностики:</b> ${esc(l.diagnostic_notes)}</div>` : ''}
+            ${isAdmin && l.admin_notes ? `<div class="text-xs text-slate-500">Заметка админа: ${esc(l.admin_notes)}</div>` : ''}
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            ${l.meet_link ? `<a href="${esc(l.meet_link)}" target="_blank" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Открыть созвон</a>` : ''}
+            <button onclick="openTrialFeedbackModal(${l.id})" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold cursor-pointer">
+              Итоги ВУ
+            </button>
+            ${isAdmin ? `
+              <button onclick="openEditLeadModal(${l.id})" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-indigo-600 text-white text-xs font-semibold cursor-pointer">
+                Назначить / Изменить
+              </button>
+              ${l.status !== 'paid' ? `
+                <button onclick="openConvertModal(${l.id})" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer">
+                  В ученики (Оплата)
+                </button>` : ''}
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderGroups() {
+    const isAdmin = CURRENT_USER.role === 'admin';
+    const box = document.getElementById('groups-list');
+    if (!STATE.groups.length) {
+      box.innerHTML = `<div class="col-span-2 bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">Групп пока нет. Создайте первую мини-группу или индивидуальный поток.</div>`;
+      return;
+    }
+
+    box.innerHTML = STATE.groups.map(g => `
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between gap-4 shadow-sm">
+        <div>
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="font-mono text-[11px] px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-semibold">${esc(g.track)}</span>
+              <h3 class="text-lg font-extrabold text-slate-950 mt-1">${esc(g.name)}</h3>
+            </div>
+            ${isAdmin ? `<button onclick="openGroupModal(${g.id})" class="text-xs text-slate-400 hover:text-indigo-600 font-semibold cursor-pointer">Изменить</button>` : ''}
+          </div>
+
+          <div class="text-xs text-slate-600 mt-2 space-y-1">
+            <div>🕒 Расписание: <b>${esc(g.schedule_text || 'Не указано')}</b></div>
+            <div>👨‍🏫 Преподаватель: <b>${esc(g.teacher_name)}</b></div>
+          </div>
+
+          <div class="mt-4 pt-3 border-t border-slate-100">
+            <div class="text-xs font-bold text-slate-700 mb-2">Состав (${g.students.length} чел.):</div>
+            ${g.students.length ? `
+              <div class="flex flex-wrap gap-1.5">
+                ${g.students.map(s => `
+                  <span class="text-xs px-2.5 py-1 rounded-lg border ${s.lessons_balance <= 1 ? 'bg-rose-50 border-rose-300 text-rose-800 font-semibold' : 'bg-slate-50 border-slate-200 text-slate-700'}">
+                    ${esc(s.child_name)} <span class="font-mono">(${s.lessons_balance} ур.)</span>
+                  </span>
+                `).join('')}
+              </div>
+            ` : `<div class="text-xs text-slate-400">В группу пока не добавлены ученики</div>`}
+          </div>
+        </div>
+
+        <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
+          ${g.meet_link ? `<a href="${esc(g.meet_link)}" target="_blank" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Начать созвон</a>` : ''}
+          <button onclick="openConductLessonModal(${g.id})" class="px-4 py-2.5 rounded-xl bg-slate-950 hover:bg-indigo-600 text-white text-xs font-semibold cursor-pointer">
+            ✓ Отметить проведенный урок
+          </button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function renderLessonsHistory() {
+    const box = document.getElementById('lessons-history');
+    if (!STATE.lessons.length) {
+      box.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 p-5 text-xs text-slate-500">Проведенных занятий пока нет.</div>`;
+      return;
+    }
+    box.innerHTML = STATE.lessons.slice(0, 15).map(l => {
+      const dt = l.conducted_at ? new Date(l.conducted_at).toLocaleString('ru-RU', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }) : '';
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-mono text-slate-400">${esc(dt)}</span>
+              <span class="font-bold text-slate-900">${esc(l.group_name)}</span>
+              <span class="text-indigo-700 font-semibold">Тема: ${esc(l.topic)}</span>
+            </div>
+            ${l.homework ? `<div class="text-slate-500">ДЗ: ${esc(l.homework)}</div>` : ''}
+            <div class="text-slate-500">Ученики: ${l.attendances.map(a => `${esc(a.student_name)} (${a.present ? 'был' : 'пропуск'})`).join(', ') || '—'}</div>
+          </div>
+          <div class="flex items-center gap-3 shrink-0">
+            ${l.recording_link ? `<a href="${esc(l.recording_link)}" target="_blank" class="text-indigo-600 underline font-semibold">Запись</a>` : ''}
+            <span class="font-mono px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold">${esc(l.teacher_name)} • ${l.rate} ₽</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderStudents() {
+    const onlyLow = document.getElementById('filter-low-balance').checked;
+    const isAdmin = CURRENT_USER.role === 'admin';
+    const rows = STATE.students.filter(s => !onlyLow || s.lessons_balance <= 1);
+    const box = document.getElementById('students-list');
+
+    if (!rows.length) {
+      box.innerHTML = `<div class="p-8 text-center text-sm text-slate-500">Учеников по выбранному условию нет.</div>`;
+      return;
+    }
+
+    box.innerHTML = `
+      <table class="w-full text-left border-collapse text-xs sm:text-sm">
+        <thead>
+          <tr class="border-b border-slate-200 bg-slate-50 text-slate-500 text-xs uppercase">
+            <th class="p-3.5">Ученик</th>
+            <th class="p-3.5">Группа</th>
+            ${isAdmin ? `<th class="p-3.5">Родитель и контакт</th>` : ''}
+            <th class="p-3.5">Баланс уроков</th>
+            <th class="p-3.5 text-right">Действия</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          ${rows.map(s => `
+            <tr class="hover:bg-slate-50/80">
+              <td class="p-3.5">
+                <div class="font-bold text-slate-950">${esc(s.child_name)}</div>
+                <div class="text-xs text-slate-500">${esc(s.child_age)}</div>
+              </td>
+              <td class="p-3.5 font-medium text-slate-700">${esc(s.group_name)}</td>
+              ${isAdmin ? `
+                <td class="p-3.5">
+                  <div class="font-medium text-slate-900">${esc(s.parent_name)}</div>
+                  <div class="text-xs text-slate-500">${esc(s.contact)} (${esc(s.preferred_channel)})</div>
+                </td>` : ''}
+              <td class="p-3.5">
+                <span class="font-mono font-bold px-2.5 py-1 rounded-lg ${s.lessons_balance <= 1 ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'}">
+                  ${s.lessons_balance} ур.
+                </span>
+                ${isAdmin ? `
+                  <div class="inline-flex gap-1 ml-2">
+                    <button onclick="changeBalance(${s.id}, 4)" title="Добавить 4 урока (месяц)" class="px-2 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-mono text-xs font-bold cursor-pointer">+4</button>
+                    <button onclick="changeBalance(${s.id}, 12)" title="Добавить 12 уроков (модуль 3 мес)" class="px-2 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-mono text-xs font-bold cursor-pointer">+12</button>
+                    <button onclick="changeBalance(${s.id}, 1)" class="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-mono text-xs cursor-pointer">+1</button>
+                    <button onclick="changeBalance(${s.id}, -1)" class="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-mono text-xs cursor-pointer">-1</button>
+                  </div>` : ''}
+              </td>
+              <td class="p-3.5 text-right space-x-1.5 whitespace-nowrap">
+                <button onclick="openReportModal(${s.id})" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-indigo-600 text-white text-xs font-semibold cursor-pointer">
+                  Отчет родителю
+                </button>
+                ${isAdmin ? `<button onclick="openStudentModal(${s.id})" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer">Изм.</button>` : ''}
+              </td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `;
+  }
+
+  function renderUsers() {
+    const box = document.getElementById('users-list');
+    box.innerHTML = `
+      <table class="w-full text-left border-collapse text-xs sm:text-sm">
+        <thead>
+          <tr class="border-b border-slate-200 bg-slate-50 text-slate-500 text-xs uppercase">
+            <th class="p-3.5">Имя</th>
+            <th class="p-3.5">Логин</th>
+            <th class="p-3.5">Роль</th>
+            <th class="p-3.5">Ставка за урок</th>
+            <th class="p-3.5">Telegram Chat ID</th>
+            <th class="p-3.5 text-right">Действия</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          ${STATE.users.map(u => `
+            <tr>
+              <td class="p-3.5 font-bold text-slate-950">${esc(u.full_name)} ${!u.is_active ? '<span class="text-rose-600 text-xs">(отключен)</span>' : ''}</td>
+              <td class="p-3.5 font-mono text-slate-600">${esc(u.username)}</td>
+              <td class="p-3.5">
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${u.role === 'admin' ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-100 text-slate-700'}">
+                  ${u.role === 'admin' ? 'Админ' : 'Преподаватель'}
+                </span>
+              </td>
+              <td class="p-3.5 font-mono font-semibold">${u.rate_per_lesson} ₽</td>
+              <td class="p-3.5 font-mono text-xs text-slate-600">${esc(u.telegram_chat_id || 'не привязан')}</td>
+              <td class="p-3.5 text-right">
+                <button onclick="openUserModal(${u.id})" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold cursor-pointer">Настроить</button>
+              </td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `;
+  }
+
+  // =====================================================================
+  // МОДАЛЬНЫЕ ОКНА И ДЕЙСТВИЯ
+  // =====================================================================
+  function openModal(title, html) {
+    document.getElementById('modal-title').textContent = title;
+    document.getElementById('modal-body').innerHTML = html;
+    const bd = document.getElementById('modal-backdrop');
+    bd.classList.remove('hidden');
+    bd.classList.add('flex');
+  }
+
+  function closeModal() {
+    const bd = document.getElementById('modal-backdrop');
+    bd.classList.add('hidden');
+    bd.classList.remove('flex');
+  }
+
+  function openNewLeadModal() {
+    openModal('Добавить заявку вручную', `
+      <div class="space-y-3">
+        <div><label class="text-xs font-semibold text-slate-600">Имя родителя *</label>
+          <input id="m-parent" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200" placeholder="Елена" /></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-xs font-semibold text-slate-600">Телефон / @telegram *</label>
+            <input id="m-contact" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200" placeholder="+7999... или @user" /></div>
+          <div><label class="text-xs font-semibold text-slate-600">Возраст ребенка</label>
+            <input id="m-age" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200" placeholder="13 лет" /></div>
+        </div>
+        <div><label class="text-xs font-semibold text-slate-600">Имя ребенка (если известно)</label>
+          <input id="m-child" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200" placeholder="Максим" /></div>
+        <div><label class="text-xs font-semibold text-slate-600">Направление</label>
+          <input id="m-dir" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200" value="Подобрать на диагностике" /></div>
+        <button onclick="submitNewLead()" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold cursor-pointer">Сохранить заявку</button>
+      </div>
+    `);
+  }
+
+  async function submitNewLead() {
+    try {
+      await api('/api/lead', {
+        method: 'POST',
+        body: JSON.stringify({
+          brand: 'CRM Manual',
+          parentName: document.getElementById('m-parent').value,
+          contact: document.getElementById('m-contact').value,
+          childName: document.getElementById('m-child').value,
+          childAge: document.getElementById('m-age').value,
+          direction: document.getElementById('m-dir').value,
+          preferredChannel: 'Telegram'
+        })
+      });
+      closeModal();
+      showToast('Заявка добавлена');
+      refreshAll();
+    } catch (e) { showToast(e.message, true); }
+  }
+
+  function openEditLeadModal(leadId) {
+    const l = STATE.leads.find(x => x.id === leadId);
+    if (!l) return;
+    const teacherOpts = `<option value="">— Не назначен —</option>` + STATE.users.map(u =>
+      `<option value="${u.id}" ${l.teacher_id === u.id ? 'selected' : ''}>${esc(u.full_name)} (${u.role === 'admin' ? 'Админ' : 'Препод'})</option>`
+    ).join('');
+    const statusOpts = Object.entries(STATUS_LABELS).map(([k, v]) =>
+      `<option value="${k}" ${l.status === k ? 'selected' : ''}>${esc(v.text)}</option>`
+    ).join('');
+
+    openModal(`Заявка #${l.id} — Назначение пробного урока`, `
+      <div class="space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-xs font-semibold text-slate-600">Статус</label>
+            <select id="el-status" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200">${statusOpts}</select></div>
+          <div><label class="text-xs font-semibold text-slate-600">Преподаватель на ВУ</label>
+            <select id="el-teacher" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200">${teacherOpts}</select></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-xs font-semibold text-slate-600">Имя ребенка</label>
+            <input id="el-child" value="${esc(l.child_name)}" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200" placeholder="Артем" /></div>
+          <div><label class="text-xs font-semibold text-slate-600">Дата и время пробного</label>
+            <input id="el-dt" value="${esc(l.trial_datetime)}" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200" placeholder="18.12 в 17:30 МСК" /></div>
+        </div>
+        <div><label class="text-xs font-semibold text-slate-600">Ссылка на видеозвонок (Телемост / Meet / Zoom)</label>
+          <input id="el-link" value="${esc(l.meet_link)}" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200" placeholder="https://telemost.yandex.ru/j/..." /></div>
+        <div><label class="text-xs font-semibold text-slate-600">Заметка администратора</label>
+          <textarea id="el-notes" rows="2" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200">${esc(l.admin_notes)}</textarea></div>
+        <label class="flex items-center gap-2 text-xs font-semibold text-indigo-700 bg-indigo-50 p-3 rounded-xl cursor-pointer">
+          <input type="checkbox" id="el-notify" checked />
+          <span>Отправить преподавателю уведомление о пробном уроке в Telegram</span>
+        </label>
+        <button onclick="submitEditLead(${l.id})" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold cursor-pointer">Сохранить изменения</button>
+      </div>
+    `);
+  }
+
+  async function submitEditLead(leadId) {
+    try {
+      const tVal = document.getElementById('el-teacher').value;
+      let st = document.getElementById('el-status').value;
+      const dt = document.getElementById('el-dt').value.trim();
+      if (st === 'new' && tVal && dt) st = 'trial_scheduled';
+      await api(`/api/leads/${leadId}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          status: st,
+          teacher_id: tVal ? Number(tVal) : null,
+          child_name: document.getElementById('el-child').value,
+          trial_datetime: dt,
+          meet_link: document.getElementById('el-link').value.trim(),
+          admin_notes: document.getElementById('el-notes').value,
+          notify_teacher: document.getElementById('el-notify').checked
+        })
+      });
+      closeModal();
+      showToast('Заявка обновлена');
+      refreshAll();
+    } catch (e) { showToast(e.message, true); }
+  }
+
+  function openTrialFeedbackModal(leadId) {
+    const l = STATE.leads.find(x => x.id === leadId);
+    if (!l) return;
+    openModal(`Итоги диагностики #${l.id}`, `
+      <div class="space-y-3">
+        <div><label class="text-xs font-semibold text-slate-600">Имя ученика</label>
+          <input id="tf-child" value="${esc(l.child_name)}" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200" placeholder="Имя школьника" /></div>
+        <div><label class="text-xs font-semibold text-slate-600">Реальный уровень, что пропускаем и какую группу рекомендуем *</label>
+          <textarea id="tf-notes" rows="4" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200" placeholder="Например: Scratch знает отлично, пропускаем. Сразу берем в мини-группу Python База, темп быстрый.">${esc(l.diagnostic_notes)}</textarea></div>
+        <button onclick="submitTrialFeedback(${l.id})" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">
+          Сохранить итог и уведомить админа
+        </button>
+      </div>
+    `);
+  }
+
+  async function submitTrialFeedback(leadId) {
+    try {
+      await api(`/api/leads/${leadId}/trial-feedback`, {
+        method: 'POST',
+        body: JSON.stringify({
+          child_name: document.getElementById('tf-child').value,
+          diagnostic_notes: document.getElementById('tf-notes').value,
+          mark_completed: true
+        })
+      });
+      closeModal();
+      showToast('Итоги диагностики сохранены');
+      refreshAll();
+    } catch (e) { showToast(e.message, true); }
+  }
+
+  function openConvertModal(leadId) {
+    const l = STATE.leads.find(x => x.id === leadId);
+    if (!l) return;
+    const groupOpts = `<option value="">— Распределить позже —</option>` + STATE.groups.map(g =>
+      `<option value="${g.id}">${esc(g.name)} (${esc(g.track)})</option>`
+    ).join('');
+    openModal(`Перевод в ученики после оплаты (#${l.id})`, `
+      <div class="space-y-3">
+        <div><label class="text-xs font-semibold text-slate-600">Имя и фамилия ученика *</label>
+          <input id="cv-child" value="${esc(l.child_name)}" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200" placeholder="Артем Смирнов" /></div>
+        <div><label class="text-xs font-semibold text-slate-600">Зачислить в мини-группу / поток</label>
+          <select id="cv-group" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200">${groupOpts}</select></div>
+        <div><label class="text-xs font-semibold text-slate-600">Начислить оплаченных уроков</label>
+          <select id="cv-lessons" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200">
+            <option value="4">4 занятия (Абонемент 1 месяц)</option>
+            <option value="8">8 занятий</option>
+            <option value="12">12 занятий (Модуль 3 месяца −10%)</option>
+            <option value="1">1 занятие</option>
+          </select></div>
+        <button onclick="submitConvert(${l.id})" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold cursor-pointer">
+          Создать карточку ученика и зачислить
+        </button>
+      </div>
+    `);
+  }
+
+  async function submitConvert(leadId) {
+    try {
+      const gVal = document.getElementById('cv-group').value;
+      await api(`/api/leads/${leadId}/convert`, {
+        method: 'POST',
+        body: JSON.stringify({
+          child_name: document.getElementById('cv-child').value,
+          group_id: gVal ? Number(gVal) : null,
+          initial_lessons: Number(document.getElementById('cv-lessons').value)
+        })
+      });
+      closeModal();
+      showToast('Ученик успешно зачислен!');
+      switchTab('students');
+      refreshAll();
+    } catch (e) { showToast(e.message, true); }
+  }
+
+  function openGroupModal(groupId = null) {
+    const g = groupId ? STATE.groups.find(x => x.id === groupId) : { name:'', track:'Python База', format_type:'group', schedule_text:'', meet_link:'', teacher_id: CURRENT_USER.id };
+    const teacherOpts = `<option value="">— Не назначен —</option>` + STATE.users.map(u =>
+      `<option value="${u.id}" ${g.teacher_id === u.id ? 'selected' : ''}>${esc(u.full_name)}</option>`
+    ).join('');
+    openModal(groupId ? 'Редактировать группу' : 'Новая мини-группа / поток', `
+      <div class="space-y-3">
+        <div><label class="text-xs font-semibold text-slate-600">Название группы *</label>
+          <input id="gr-name" value="${esc(g.name)}" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200" placeholder="Python База • Сб 15:00" /></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-xs font-semibold text-slate-600">Трек / курс</label>
+            <input id="gr-track" value="${esc(g.track)}" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200" placeholder="Python / Олимпиадное / ЕГЭ" /></div>
+          <div><label class="text-xs font-semibold text-slate-600">Преподаватель</label>
+            <select id="gr-teacher" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200">${teacherOpts}</select></div>
+        </div>
+        <div><label class="text-xs font-semibold text-slate-600">Расписание (день и время 100-минутного слота)</label>
+          <input id="gr-sched" value="${esc(g.schedule_text)}" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200" placeholder="Суббота 15:00–16:40 МСК" /></div>
+        <div><label class="text-xs font-semibold text-slate-600">Постоянная ссылка на комнату урока (Телемост / Meet / Zoom)</label>
+          <input id="gr-link" value="${esc(g.meet_link)}" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200" placeholder="https://..." /></div>
+        <button onclick="submitGroup(${groupId || 'null'})" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold cursor-pointer">Сохранить группу</button>
+      </div>
+    `);
+  }
+
+  async function submitGroup(groupId) {
+    try {
+      const tVal = document.getElementById('gr-teacher').value;
+      const body = JSON.stringify({
+        name: document.getElementById('gr-name').value,
+        track: document.getElementById('gr-track').value,
+        format_type: 'group',
+        schedule_text: document.getElementById('gr-sched').value,
+        meet_link: document.getElementById('gr-link').value,
+        teacher_id: tVal ? Number(tVal) : null
+      });
+      await api(groupId ? `/api/groups/${groupId}` : '/api/groups', { method: groupId ? 'PUT' : 'POST', body });
+      closeModal();
+      showToast('Группа сохранена');
+      refreshAll();
+    } catch (e) { showToast(e.message, true); }
+  }
+
+  function openConductLessonModal(groupId) {
+    const g = STATE.groups.find(x => x.id === groupId);
+    if (!g) return;
+    const studentsHtml = g.students.length ? g.students.map(s => `
+      <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2" data-st-row="${s.id}">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-bold text-slate-900">${esc(s.child_name)} <span class="font-mono text-xs text-slate-500">(баланс: ${s.lessons_balance})</span></span>
+          <div class="flex items-center gap-3 text-xs font-semibold">
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" class="att-present" checked /> Был на уроке</label>
+            <label class="inline-flex items-center gap-1 cursor-pointer text-indigo-700"><input type="checkbox" class="att-deduct" checked /> Списать 1 ур.</label>
+          </div>
+        </div>
+        <input class="att-comment w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs" placeholder="Мини-комментарий для ежемесячного отчета родителю (необязательно)" />
+      </div>
+    `).join('') : `<div class="text-xs text-amber-700 bg-amber-50 p-3 rounded-xl">В этой группе пока нет учеников, но урок можно записать в журнал преподавателя.</div>`;
+
+    openModal(`Проведение урока — ${g.name}`, `
+      <div class="space-y-3">
+        <div><label class="text-xs font-semibold text-slate-600">Тема занятия *</label>
+          <input id="ls-topic" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200" placeholder="Условия if/elif/else и мини-игра викторина" /></div>
+        <div><label class="text-xs font-semibold text-slate-600">Домашнее задание</label>
+          <textarea id="ls-hw" rows="2" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200" placeholder="Решить 3 задачи в тренажере + дописать ветку бота"></textarea></div>
+        <div><label class="text-xs font-semibold text-slate-600">Ссылка на запись урока (для пропустивших)</label>
+          <input id="ls-rec" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200" placeholder="https://disk.yandex.ru/..." /></div>
+        <div class="space-y-2">
+          <div class="text-xs font-bold uppercase text-slate-500">Посещаемость и списание абонементов</div>
+          ${studentsHtml}
+        </div>
+        <button onclick="submitConductLesson(${g.id})" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">
+          Завершить урок и списать занятия
+        </button>
+      </div>
+    `);
+  }
+
+  async function submitConductLesson(groupId) {
+    try {
+      const topic = document.getElementById('ls-topic').value.trim();
+      if (!topic) return showToast('Укажите тему занятия', true);
+      const rows = Array.from(document.querySelectorAll('[data-st-row]'));
+      const attendances = rows.map(r => ({
+        student_id: Number(r.getAttribute('data-st-row')),
+        present: r.querySelector('.att-present').checked,
+        deduct: r.querySelector('.att-deduct').checked,
+        comment: r.querySelector('.att-comment').value
+      }));
+      await api('/api/lessons', {
+        method: 'POST',
+        body: JSON.stringify({
+          group_id: groupId,
+          topic,
+          homework: document.getElementById('ls-hw').value,
+          recording_link: document.getElementById('ls-rec').value,
+          attendances
+        })
+      });
+      closeModal();
+      showToast('Урок записан, балансы обновлены!');
+      refreshAll();
+    } catch (e) { showToast(e.message, true); }
+  }
+
+  function openStudentModal(stId = null) {
+    const s = stId ? STATE.students.find(x => x.id === stId) : { child_name:'', child_age:'13 лет', parent_name:'', contact:'', preferred_channel:'Telegram', group_id:'', lessons_balance:4, notes:'' };
+    const groupOpts = `<option value="">— Без группы —</option>` + STATE.groups.map(g =>
+      `<option value="${g.id}" ${s.group_id === g.id ? 'selected' : ''}>${esc(g.name)}</option>`
+    ).join('');
+    openModal(stId ? 'Карточка ученика' : 'Новый ученик', `
+      <div class="space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-xs font-semibold text-slate-600">Имя ученика *</label>
+            <input id="st-child" value="${esc(s.child_name)}" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200" /></div>
+          <div><label class="text-xs font-semibold text-slate-600">Возраст</label>
+            <input id="st-age" value="${esc(s.child_age)}" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200" /></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-xs font-semibold text-slate-600">Имя родителя</label>
+            <input id="st-parent" value="${esc(s.parent_name)}" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200" /></div>
+          <div><label class="text-xs font-semibold text-slate-600">Контакт родителя</label>
+            <input id="st-contact" value="${esc(s.contact)}" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200" /></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-xs font-semibold text-slate-600">Группа</label>
+            <select id="st-group" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200">${groupOpts}</select></div>
+          <div><label class="text-xs font-semibold text-slate-600">Баланс уроков</label>
+            <input id="st-bal" type="number" value="${s.lessons_balance}" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200" /></div>
+        </div>
+        <div><label class="text-xs font-semibold text-slate-600">Заметки</label>
+          <textarea id="st-notes" rows="2" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200">${esc(s.notes)}</textarea></div>
+        <button onclick="submitStudent(${stId || 'null'})" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold cursor-pointer">Сохранить ученика</button>
+      </div>
+    `);
+  }
+
+  async function submitStudent(stId) {
+    try {
+      const gVal = document.getElementById('st-group').value;
+      const body = JSON.stringify({
+        child_name: document.getElementById('st-child').value,
+        child_age: document.getElementById('st-age').value,
+        parent_name: document.getElementById('st-parent').value,
+        contact: document.getElementById('st-contact').value,
+        preferred_channel: 'Telegram',
+        group_id: gVal ? Number(gVal) : null,
+        lessons_balance: Number(document.getElementById('st-bal').value),
+        notes: document.getElementById('st-notes').value
+      });
+      await api(stId ? `/api/students/${stId}` : '/api/students', { method: stId ? 'PUT' : 'POST', body });
+      closeModal();
+      showToast('Карточка ученика сохранена');
+      refreshAll();
+    } catch (e) { showToast(e.message, true); }
+  }
+
+  async function changeBalance(stId, delta) {
+    try {
+      await api(`/api/students/${stId}/balance`, { method: 'POST', body: JSON.stringify({ delta }) });
+      showToast(`Баланс изменен (${delta > 0 ? '+' + delta : delta})`);
+      refreshAll();
+    } catch (e) { showToast(e.message, true); }
+  }
+
+  async function openReportModal(stId) {
+    try {
+      const res = await api(`/api/students/${stId}/report`);
+      openModal('Готовый отчет родителю за месяц', `
+        <div class="space-y-3">
+          <p class="text-xs text-slate-500">Скопируйте текст ниже и отправьте родителю в Telegram или WhatsApp:</p>
+          <textarea id="rep-text" rows="10" class="w-full p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs leading-relaxed">${esc(res.report_text)}</textarea>
+          <button onclick="copyReportText()" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold cursor-pointer">
+            Скопировать текст отчета
+          </button>
+        </div>
+      `);
+    } catch (e) { showToast(e.message, true); }
+  }
+
+  function copyReportText() {
+    const el = document.getElementById('rep-text');
+    el.select();
+    navigator.clipboard.writeText(el.value);
+    showToast('Отчет скопирован в буфер обмена!');
+  }
+
+  function openUserModal(userId = null) {
+    const u = userId ? STATE.users.find(x => x.id === userId) : { full_name:'', username:'', role:'teacher', rate_per_lesson:1000, telegram_chat_id:'', is_active:true };
+    openModal(userId ? `Сотрудник: ${u.full_name}` : 'Добавить преподавателя или админа', `
+      <div class="space-y-3">
+        <div><label class="text-xs font-semibold text-slate-600">Имя и фамилия *</label>
+          <input id="us-name" value="${esc(u.full_name)}" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200" placeholder="Мария Иванова" /></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-xs font-semibold text-slate-600">Логин для входа *</label>
+            <input id="us-login" value="${esc(u.username)}" ${userId ? 'disabled' : ''} class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200 disabled:bg-slate-100" placeholder="maria_py" /></div>
+          <div><label class="text-xs font-semibold text-slate-600">${userId ? 'Новый пароль (если меняем)' : 'Пароль *'}</label>
+            <input id="us-pass" type="text" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200" placeholder="${userId ? 'Оставьте пустым' : 'Минимум 6 символов'}" /></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-xs font-semibold text-slate-600">Роль в системе</label>
+            <select id="us-role" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200">
+              <option value="teacher" ${u.role === 'teacher' ? 'selected' : ''}>Преподаватель (видит только своих)</option>
+              <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Администратор (полный доступ)</option>
+            </select></div>
+          <div><label class="text-xs font-semibold text-slate-600">Ставка за урок (₽)</label>
+            <input id="us-rate" type="number" value="${u.rate_per_lesson}" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200" /></div>
+        </div>
+        <div><label class="text-xs font-semibold text-slate-600">Telegram Chat ID (для пушей о заявках и пробных)</label>
+          <input id="us-tg" value="${esc(u.telegram_chat_id)}" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200 font-mono" placeholder="Например: 481920312" /></div>
+        ${userId ? `<label class="inline-flex items-center gap-2 text-xs font-semibold"><input type="checkbox" id="us-active" ${u.is_active ? 'checked' : ''} /> Аккаунт активен</label>` : ''}
+        <button onclick="submitUser(${userId || 'null'})" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold cursor-pointer">Сохранить сотрудника</button>
+      </div>
+    `);
+  }
+
+  async function submitUser(userId) {
+    try {
+      const payload = {
+        full_name: document.getElementById('us-name').value,
+        role: document.getElementById('us-role').value,
+        rate_per_lesson: Number(document.getElementById('us-rate').value),
+        telegram_chat_id: document.getElementById('us-tg').value
+      };
+      const pass = document.getElementById('us-pass').value.trim();
+      if (userId) {
+        if (pass) payload.password = pass;
+        payload.is_active = document.getElementById('us-active').checked;
+        await api(`/api/users/${userId}`, { method: 'PUT', body: JSON.stringify(payload) });
+      } else {
+        payload.username = document.getElementById('us-login').value;
+        payload.password = pass;
+        await api('/api/users', { method: 'POST', body: JSON.stringify(payload) });
+      }
+      closeModal();
+      showToast('Сотрудник сохранен');
+      refreshAll();
+    } catch (e) { showToast(e.message, true); }
+  }
+
+  async function loadTelegramUpdates() {
+    const box = document.getElementById('tg-updates-box');
+    box.classList.remove('hidden');
+    box.innerHTML = 'Запрашиваем список диалогов у Telegram...';
+    try {
+      const res = await api('/api/telegram/updates');
+      if (!res.chats.length) {
+        box.innerHTML = `<div class="text-amber-300">${esc(res.message)}</div>`;
+        return;
+      }
+      box.innerHTML = `<div class="text-slate-400 mb-2">${esc(res.message)}</div>` + res.chats.map(c => `
+        <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-800/80">
+          <div><b>${esc(c.title)}</b> ${c.username ? `(@${esc(c.username)})` : ''} <span class="text-slate-400">• ${esc(c.type)}</span></div>
+          <button onclick="navigator.clipboard.writeText('${esc(c.chat_id)}'); showToast('Chat ID ${esc(c.chat_id)} скопирован!');"
+            class="px-3 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-mono font-bold cursor-pointer">
+            ID: ${esc(c.chat_id)} (Копировать)
+          </button>
+        </div>
+      `).join('');
+    } catch (e) {
+      box.innerHTML = `<div class="text-rose-400">${esc(e.message)}</div>`;
+    }
+  }
+
+  async function sendTestTelegram() {
+    try {
+      await api('/api/telegram/test', { method: 'POST' });
+      showToast('Тестовое сообщение отправлено!');
+    } catch (e) { showToast(e.message, true); }
+  }
+
+  boot();
+</script>
+</body>
+</html>
